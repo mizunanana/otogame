@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Local 4Lane Rhythm Game</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Canvas + Web Audio API</p>
+        <h1>Local 4Lane Rhythm Game</h1>
+        <p class="hero-copy">
+          ブラウザだけで遊べるローカル用4レーン音ゲーです。mp3 / ogg の音源でも、mp4 の動画でも読み込みでき、
+          自動譜面生成・JSON譜面再生・ロングノート編集に対応しています。
+        </p>
+      </div>
+      <div class="keycaps" aria-label="Play keys">
+        <span>D</span>
+        <span>F</span>
+        <span>J</span>
+        <span>K</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel control-panel">
+        <h2>セットアップ</h2>
+
+        <div class="field">
+          <label for="audioFile">音源ファイル (mp3 / ogg)</label>
+          <input id="audioFile" type="file" accept=".mp3,.ogg,audio/*">
+          <p id="audioStatus" class="field-note">未読込</p>
+        </div>
+
+        <div class="field">
+          <label for="videoFile">背景動画 (mp4)</label>
+          <input id="videoFile" type="file" accept=".mp4,video/mp4">
+          <p id="videoStatus" class="field-note">未読込</p>
+        </div>
+
+        <div class="field">
+          <label for="chartFile">譜面JSON</label>
+          <input id="chartFile" type="file" accept=".json">
+          <p id="chartStatus" class="field-note">未読込</p>
+        </div>
+
+        <div class="inline-grid">
+          <div class="field">
+            <label for="difficulty">自動生成難易度</label>
+            <select id="difficulty">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+              <option value="expert">Expert</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="chartOffset">譜面オフセット(ms)</label>
+            <input id="chartOffset" type="number" value="0" step="1">
+          </div>
+        </div>
+
+        <div class="button-row">
+          <button id="generateChartBtn" type="button">自動譜面生成</button>
+          <button id="saveChartBtn" type="button">譜面JSON保存</button>
+        </div>
+
+        <div class="button-row">
+          <button id="previewAudioBtn" type="button">メディアプレビュー</button>
+          <button id="stopPreviewBtn" type="button">プレビュー停止</button>
+        </div>
+
+        <div class="button-row">
+          <button id="startGameBtn" type="button" class="primary">ゲーム開始</button>
+          <button id="stopGameBtn" type="button">停止 / リセット</button>
+        </div>
+
+        <div class="timeline-panel">
+          <label for="timelineRange">タイムライン</label>
+          <input id="timelineRange" type="range" min="0" max="1000" step="1" value="0">
+          <div class="timeline-readout">
+            <span id="timeCurrent">0.000s</span>
+            <span id="timeDuration">0.000s</span>
+          </div>
+        </div>
+
+        <div class="status-card">
+          <h3>現在の状態</h3>
+          <p id="appStatus">音源または動画を読み込むと開始できます。</p>
+        </div>
+      </section>
+
+      <section class="panel game-panel">
+        <div class="hud">
+          <div class="hud-block">
+            <span class="hud-label">Score</span>
+            <strong id="scoreValue">0</strong>
+          </div>
+          <div class="hud-block">
+            <span class="hud-label">Combo</span>
+            <strong id="comboValue">0</strong>
+          </div>
+          <div class="hud-block">
+            <span class="hud-label">Judge</span>
+            <strong id="judgeValue">Ready</strong>
+          </div>
+          <div class="hud-block">
+            <span class="hud-label">Chart Notes</span>
+            <strong id="noteCountValue">0</strong>
+          </div>
+        </div>
+        <div class="game-stage">
+          <video id="bgVideo" playsinline preload="auto"></video>
+          <canvas id="gameCanvas" width="900" height="640" aria-label="4 lane rhythm game canvas"></canvas>
+        </div>
+      </section>
+
+      <section class="panel editor-panel">
+        <div class="editor-head">
+          <h2>譜面編集</h2>
+          <p class="field-note">Tap / Hold の切替、終点時刻の編集、JSON直接編集に対応しています。</p>
+        </div>
+
+        <div class="inline-grid editor-form">
+          <div class="field">
+            <label for="editorTime">開始時間(ms)</label>
+            <input id="editorTime" type="number" value="0" step="1">
+          </div>
+          <div class="field">
+            <label for="editorLane">レーン</label>
+            <select id="editorLane">
+              <option value="0">Lane 1 (D)</option>
+              <option value="1">Lane 2 (F)</option>
+              <option value="2">Lane 3 (J)</option>
+              <option value="3">Lane 4 (K)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="inline-grid editor-form">
+          <div class="field">
+            <label for="editorType">ノート種別</label>
+            <select id="editorType">
+              <option value="tap">Tap</option>
+              <option value="hold">Hold</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="editorEndTime">終点時間(ms)</label>
+            <input id="editorEndTime" type="number" value="400" step="1">
+          </div>
+        </div>
+
+        <div class="button-row">
+          <button id="addNoteBtn" type="button">現在位置に追加</button>
+          <button id="updateNoteBtn" type="button">選択ノート更新</button>
+          <button id="deleteNoteBtn" type="button">選択ノート削除</button>
+        </div>
+
+        <div class="button-row">
+          <button id="nudgeBackBtn" type="button">-10ms</button>
+          <button id="nudgeForwardBtn" type="button">+10ms</button>
+          <button id="sortNotesBtn" type="button">ノート整列</button>
+          <button id="duplicateNoteBtn" type="button">複製</button>
+        </div>
+
+        <div class="editor-split">
+          <div>
+            <h3>ノート一覧</h3>
+            <div id="noteList" class="note-list" role="listbox" aria-label="Chart note list"></div>
+          </div>
+          <div>
+            <h3>JSON</h3>
+            <textarea id="chartJson" spellcheck="false"></textarea>
+            <div class="button-row">
+              <button id="applyJsonBtn" type="button">JSON反映</button>
+              <button id="refreshJsonBtn" type="button">JSON更新</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/core.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/auto-chart.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
